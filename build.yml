@@ -1,0 +1,846 @@
+# -- coding utf-8 --
+حساب من مدیریت درآمد و هزینه (Flet 0.28.3) با فونت وزیرمتن و ظاهر گرافیکی
+import json
+import os
+import datetime as dt
+import flet as ft
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MONTHS = [فروردین, اردیبهشت, خرداد, تیر, مرداد, شهریور,
+          مهر, آبان, آذر, دی, بهمن, اسفند]
+DEFAULT_ICONS = {سوپرمارکت 🛒, بنزین ⛽, عوارضی 🛣️, خوراک و رستوران 🍽️, قبض و شارژ 💡,
+                 اجاره 🏠, اقساط 🏦, حمل‌ونقل 🚌, سلامت و دارو 💊, پوشاک 👕,
+                 تفریح 🎬, آموزش 📚, سایر 📦, بچه 👶}
+ICON_CHOICES = [🛒, ⛽, 🍽️, ☕, 💡, 🏠, 🚌, 🚗, 💊, 👕, 🎬, 📚,
+                🎁, 📱, 🐾, ✈️, 💇, 🏋️, 👶, 🛠️, 💳, 📦]
+PALETTE = [#E76F51, #2A9D8F, #E9C46A, #3D8BFD, #8E6CEF, #F4A261,
+           #E5446D, #4CAF50, #00B8D9, #FF7AB6, #7C8B9A, #B5651D]
+ALL = همه دسته‌ها
+KID = بچه
+KID_COLOR = #FF7AB6
+TOLL = عوارضی
+INST_CAT = اقساط
+FIXED_COLORS = {KID KID_COLOR, TOLL #6366F1, INST_CAT #0EA5E9}
+GREEN, RED = #16A34A, #E5484D
+WHITE = ft.Colors.WHITE
+
+FONT_REG, FONT_BOLD = Vazir, VazirBold
+if os.path.exists(os.path.join(HERE, assets, fonts, Vazirmatn-Regular.ttf))
+    FONTS = {FONT_REG fontsVazirmatn-Regular.ttf, FONT_BOLD fontsVazirmatn-Bold.ttf}
+else  # اگر فایل فونت کنار برنامه نبود، از اینترنت می‌گیرد
+    _u = httpscdn.jsdelivr.netghrastikerdarvazirmatn@v33.003fontsttf
+    FONTS = {FONT_REG _u + Vazirmatn-Regular.ttf, FONT_BOLD _u + Vazirmatn-Bold.ttf}
+
+FA = str.maketrans(0123456789,, ۰۱۲۳۴۵۶۷۸۹٬)
+EN = str.maketrans(۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩, 01234567890123456789, ٬,،  )
+
+
+def fa(n)
+    return f{int(round(n)),}.translate(FA)
+
+
+def faint(n)
+    return str(n).translate(FA)
+
+
+_ONES = [, یک, دو, سه, چهار, پنج, شش, هفت, هشت, نه]
+_TEENS = [ده, یازده, دوازده, سیزده, چهارده, پانزده, شانزده, هفده, هجده, نوزده]
+_TENS = [, , بیست, سی, چهل, پنجاه, شصت, هفتاد, هشتاد, نود]
+_HUND = [, صد, دویست, سیصد, چهارصد, پانصد, ششصد, هفتصد, هشتصد, نهصد]
+_SCALE = [, هزار, میلیون, میلیارد, تریلیون]
+
+
+def _w3(n)
+    h, r = divmod(n, 100)
+    parts = [_HUND[h]] if h else []
+    if r = 20
+        parts.append(_TENS[r  10])
+        if r % 10
+            parts.append(_ONES[r % 10])
+    elif r = 10
+        parts.append(_TEENS[r - 10])
+    elif r
+        parts.append(_ONES[r])
+    return  و .join(parts)
+
+
+def words(n)
+    عدد به حروف فارسی (مثلاً ۲۵۰۰۰۰۰ ← دو میلیون و پانصد هزار)
+    n = int(round(n))
+    if n == 0
+        return صفر
+    groups = []
+    while n
+        n, g = divmod(n, 1000)
+        groups.append(g)
+    if len(groups)  len(_SCALE)
+        return 
+    out = []
+    for i in range(len(groups) - 1, -1, -1)
+        g = groups[i]
+        if g
+            w = هزار if (i == 1 and g == 1) else (_w3(g) +   + _SCALE[i]).strip()
+            out.append(w)
+    return  و .join(out)
+
+
+def fmt_commas(text)
+    هر ۳ رقم را با , جدا می‌کند (اعشار هم مجاز است)
+    raw = (text or ).translate(EN).replace(٫, .)
+    clean, dot = , False
+    for ch in raw
+        if ch in 0123456789
+            clean += ch
+        elif ch == . and not dot
+            clean += .
+            dot = True
+    ip, _, fp = clean.partition(.)
+    shown = f{int(ip),} if ip else 
+    if dot
+        shown = (shown or 0) + . + fp
+    return shown
+
+
+def to_num(s)
+    try
+        return float(str(s).translate(EN))
+    except ValueError
+        return None
+
+
+def g2j(gy, gm, gd)
+    تبدیل تاریخ میلادی به شمسی
+    g_d_m = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    gy2 = gy + 1 if gm  2 else gy
+    days = (355666 + 365  gy + (gy2 + 3)  4 - (gy2 + 99)  100
+            + (gy2 + 399)  400 + gd + g_d_m[gm - 1])
+    jy = -1595 + 33  (days  12053)
+    days %= 12053
+    jy += 4  (days  1461)
+    days %= 1461
+    if days  365
+        jy += (days - 1)  365
+        days = (days - 1) % 365
+    if days  186
+        jm, jd = 1 + days  31, 1 + days % 31
+    else
+        jm, jd = 7 + (days - 186)  30, 1 + (days - 186) % 30
+    return jy, jm, jd
+
+
+def j2g(jy, jm, jd)
+    تبدیل تاریخ شمسی به میلادی
+    jy += 1595
+    days = (-355668 + 365  jy + (jy  33)  8 + ((jy % 33 + 3)  4) + jd
+            + ((jm - 1)  31 if jm  7 else (jm - 7)  30 + 186))
+    gy = 400  (days  146097)
+    days %= 146097
+    if days  36524
+        days -= 1
+        gy += 100  (days  36524)
+        days %= 36524
+        if days = 365
+            days += 1
+    gy += 4  (days  1461)
+    days %= 1461
+    if days  365
+        gy += (days - 1)  365
+        days = (days - 1) % 365
+    gd = days + 1
+    feb = 29 if (gy % 4 == 0 and gy % 100 != 0) or gy % 400 == 0 else 28
+    sal = [0, 31, feb, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    gm = 0
+    while gm  13 and gd  sal[gm]
+        gd -= sal[gm]
+        gm += 1
+    return gy, gm, gd
+
+
+def due_dates(p)
+    تاریخ همه‌ی اقساط هر ماه شمسی در همان روز (اگر ماه کوتاه‌تر بود، آخر ماه)
+    y, m, d = g2j([int(x) for x in p[start].split(-)])
+    out = []
+    for k in range(int(p[count]))
+        t = (m - 1) + k
+        yy, mm, dd = y + t  12, t % 12 + 1, d
+        while g2j(j2g(yy, mm, dd)) != (yy, mm, dd)
+            dd -= 1
+        out.append(dt.date(j2g(yy, mm, dd)))
+    return out
+
+
+def jdays(y, m)
+    تعداد روزهای ماه شمسی
+    if m = 6
+        return 31
+    if m = 11
+        return 30
+    return 30 if g2j(j2g(y, 12, 30)) == (y, 12, 30) else 29
+
+
+def to_date(d)
+    return d if isinstance(d, dt.date) else dt.date.fromisoformat(d)
+
+
+def jparts(d)
+    d = to_date(d)
+    return g2j(d.year, d.month, d.day)
+
+
+def jdate(d)
+    y, m, dd = jparts(d)
+    return f{faint(dd)} {MONTHS[m - 1]} {faint(y)}
+
+
+def jmonth(d)
+    y, m, _ = jparts(d)
+    return (y, m)
+
+
+class Store
+    ذخیره‌ی اطلاعات در یک فایل JSON داخل حافظه‌ی اپ
+
+    def __init__(self)
+        base = os.getenv(FLET_APP_STORAGE_DATA) or HERE
+        self.path = os.path.join(base, hesab.json)
+        cats = [{name n, budget 0, icon i,
+                 color FIXED_COLORS.get(n) or PALETTE[k % len(PALETTE)]}
+                for k, (n, i) in enumerate(DEFAULT_ICONS.items())]
+        self.data = {cats cats, tx [], inst [], v 3}
+        try
+            with open(self.path, encoding=utf-8) as f
+                self.data = json.load(f)
+        except Exception
+            pass
+        if self.data.get(v, 1)  2  # اضافه کردن «عوارضی» به اطلاعات قدیمی (فقط یک بار)
+            if not any(c[name] == TOLL for c in self.data[cats])
+                k = next((i for i, c in enumerate(self.data[cats]) if c[name] == بنزین),
+                         len(self.data[cats]) - 1)
+                self.data[cats].insert(k + 1, {name TOLL, budget 0, icon 🛣️,
+                                                 color FIXED_COLORS[TOLL]})
+            self.data[v] = 2
+        if self.data.get(v, 1)  3  # اضافه کردن دسته‌ی «اقساط» (فقط یک بار)
+            self.data[v] = 3
+            if not any(c[name] == INST_CAT for c in self.data[cats])
+                k = next((i for i, c in enumerate(self.data[cats]) if c[name] == اجاره),
+                         len(self.data[cats]) - 1)
+                self.data[cats].insert(k + 1, {name INST_CAT, budget 0, icon 🏦,
+                                                 color FIXED_COLORS[INST_CAT]})
+            self.save()
+        self.data.setdefault(inst, [])
+        if not any(c[name] == KID for c in self.data[cats])  # دسته‌ی ثابت‌ «بچه»
+            self.data[cats].append({name KID, budget 0, icon 👶, color KID_COLOR})
+
+    def save(self)
+        try
+            os.makedirs(os.path.dirname(self.path), exist_ok=True)
+            with open(self.path, w, encoding=utf-8) as f
+                json.dump(self.data, f, ensure_ascii=False)
+        except Exception
+            pass
+
+
+def main(page ft.Page)
+    st = Store()
+    today = dt.date.today()
+    S = {type exp, cat None, date today, dday today,
+         month jmonth(today), filter ALL, newicon ICON_CHOICES[0], istart today}
+
+    page.title = حساب من
+    page.rtl = True
+    page.padding = 0
+    page.fonts = FONTS
+    page.theme_mode = ft.ThemeMode.SYSTEM
+    page.theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL, font_family=FONT_REG)
+    page.dark_theme = ft.Theme(color_scheme_seed=ft.Colors.TEAL, font_family=FONT_REG)
+
+    # ---------- اقساط ثبت خودکار و یادآوری ----------
+    def nid()
+        return max([t[id] for t in st.data[tx]] + [int(dt.datetime.now().timestamp()  1000)]) + 1
+
+    def post_due()
+        قسط‌هایی که سررسیدشان رسیده را به‌صورت هزینه ثبت می‌کند (از درآمد کم می‌شود)
+        td, changed = dt.date.today(), False
+        for p in st.data[inst]
+            posted = p.setdefault(posted, [])
+            for k, d in enumerate(due_dates(p))
+                if d = td and k not in posted
+                    st.data[tx].append({
+                        id nid(), type exp, amount p[amount], cat INST_CAT,
+                        date d.isoformat(), inst p[id], k k,
+                        note f{p['title']} (قسط {faint(k + 1)} از {faint(p['count'])})})
+                    posted.append(k)
+                    changed = True
+        if changed
+            st.save()
+
+    def reminder_items()
+        قسط‌هایی که امروز یا فردا سررسید دارند
+        td, out = dt.date.today(), []
+        for p in st.data[inst]
+            for k, d in enumerate(due_dates(p))
+                delta = (d - td).days
+                if delta in (0, 1)
+                    when, tail = (امروز,  (از حساب کم شد)) if delta == 0 else (فردا, )
+                    out.append((delta, f{when} قسط «{p['title']}» به مبلغ {fa(p['amount'])} تومان سررسید است 
+                                       f(قسط {faint(k + 1)} از {faint(p['count'])}){tail}))
+        return sorted(out)
+
+    # ---------- ابزارهای ظاهری ----------
+    def soft(o=0.07)
+        return ft.Colors.with_opacity(o, ft.Colors.ON_SURFACE)
+
+    def B(text, kw)  # متن پررنگ با فونت بولد
+        return ft.Text(text, font_family=FONT_BOLD, kw)
+
+    def snack(msg)
+        page.open(ft.SnackBar(ft.Text(msg)))
+
+    def empty(msg)
+        return ft.Container(ft.Text(msg, opacity=0.6, text_align=ft.TextAlign.CENTER),
+                            alignment=ft.alignment.center, padding=14)
+
+    def cinfo(name)
+        for i, c in enumerate(st.data[cats])
+            if c[name] == name
+                return (c.get(icon) or DEFAULT_ICONS.get(name, 🏷️),
+                        c.get(color) or PALETTE[i % len(PALETTE)])
+        return DEFAULT_ICONS.get(name, 🏷️), PALETTE[sum(map(ord, name)) % len(PALETTE)]
+
+    def avatar(icon, color, size=42)
+        return ft.Container(ft.Text(icon, size=size  0.5), width=size, height=size,
+                            border_radius=size  2, bgcolor=ft.Colors.with_opacity(0.18, color),
+                            alignment=ft.alignment.center)
+
+    def section(title, controls)
+        return ft.Column([
+            B(title, size=15, opacity=0.75),
+            ft.Container(ft.Column(controls, spacing=10), padding=14, border_radius=20, bgcolor=soft()),
+        ], spacing=8)
+
+    def hero(title, items)
+        inc = sum(t[amount] for t in items if t[type] == inc)
+        exp = sum(t[amount] for t in items if t[type] == exp)
+        bal = inc - exp
+        ratio = min(exp  inc, 1) if inc  0 else (1 if exp  0 else 0)
+
+        def mini(label, v, color)
+            return ft.Column([ft.Text(label, size=12, color=ft.Colors.with_opacity(0.75, WHITE)),
+                              B(fa(v), size=17, color=color)], spacing=0, expand=True)
+
+        rows = [ft.Text(title, size=13, color=ft.Colors.with_opacity(0.8, WHITE)),
+                B((کسری  if bal  0 else ) + fa(abs(bal)), size=34, color=WHITE),
+                ft.ProgressBar(value=ratio, color=#FDBA74, bgcolor=ft.Colors.with_opacity(0.25, WHITE),
+                               bar_height=7)]
+        if inc  0
+            rows.append(ft.Text(f{faint(round(exp  inc  100))}٪ از درآمد خرج شده, size=12,
+                                color=ft.Colors.with_opacity(0.8, WHITE)))
+        rows.append(ft.Row([mini(درآمد, inc, #86EFAC), mini(هزینه, exp, #FDBA74)]))
+        return ft.Container(
+            ft.Column(rows, spacing=6), padding=20, border_radius=26,
+            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
+                                       colors=[#0F766E, #1E3A8A]),
+            shadow=ft.BoxShadow(blur_radius=22, offset=ft.Offset(0, 8),
+                                color=ft.Colors.with_opacity(0.3, #0F766E)))
+
+    def pick_date(key)
+        تقویم شمسی برای انتخاب تاریخ
+        cur, td = S[key], dt.date.today()
+        y0, m0, _ = jparts(cur)
+        v = {y y0, m m0}
+        col = ft.Column(spacing=6, tight=True)
+
+        def choose(d)
+            S[key] = d
+            page.close(dlg)
+            render()
+
+        def move(dy=0, dm=0)
+            t = v[y]  12 + (v[m] - 1) + dy  12 + dm
+            v[y], v[m] = t  12, t % 12 + 1
+            build()
+            page.update()
+
+        def build()
+            y, m = v[y], v[m]
+            offset = (dt.date(j2g(y, m, 1)).weekday() + 2) % 7  # شنبه = ستون اول
+            cells = [None]  offset + list(range(1, jdays(y, m) + 1))
+            while len(cells) % 7
+                cells.append(None)
+
+            def cell(d)
+                if d is None
+                    return ft.Container(expand=True, height=40)
+                dd = dt.date(j2g(y, m, d))
+                sel = dd == cur
+                return ft.Container(
+                    ft.Text(faint(d), size=14, color=WHITE if sel else None),
+                    expand=True, height=40, alignment=ft.alignment.center, border_radius=20,
+                    bgcolor=#0F766E if sel else None,
+                    border=ft.border.all(1, #0F766E) if (dd == td and not sel) else None,
+                    on_click=lambda e, dd=dd choose(dd))
+
+            col.controls = [
+                ft.Row([ft.TextButton(ماه قبل, on_click=lambda e move(dm=-1)),
+                        B(f{MONTHS[m - 1]} {faint(y)}, size=17),
+                        ft.TextButton(ماه بعد, on_click=lambda e move(dm=1))],
+                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ft.Row([ft.TextButton(سال قبل, on_click=lambda e move(dy=-1)),
+                        ft.TextButton(سال بعد, on_click=lambda e move(dy=1))],
+                       alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                ft.Row([ft.Container(ft.Text(w, size=12, opacity=0.6), expand=True, alignment=ft.alignment.center)
+                        for w in شیدسچپج]),
+                [ft.Row([cell(d) for d in cells[ii + 7]], spacing=2) for i in range(0, len(cells), 7)],
+            ]
+
+        build()
+        dlg = ft.AlertDialog(
+            title=ft.Text(انتخاب تاریخ), content=ft.Container(col, width=330),
+            actions=[ft.TextButton(امروز, on_click=lambda e choose(td)),
+                     ft.TextButton(بستن, on_click=lambda e page.close(dlg))])
+        page.open(dlg)
+
+    # ---------- حذف و فهرست ثبت‌ها ----------
+    def confirm(title, text, action)
+        def yes(e)
+            page.close(dlg)
+            action()
+            st.save()
+            render()
+        dlg = ft.AlertDialog(
+            title=ft.Text(title), content=ft.Text(text),
+            actions=[ft.TextButton(بله, on_click=yes),
+                     ft.TextButton(خیر, on_click=lambda e page.close(dlg))])
+        page.open(dlg)
+
+    def ask_delete(tid)
+        def do()
+            st.data[tx] = [t for t in st.data[tx] if t[id] != tid]
+        confirm(حذف این مورد؟, این ثبت برای همیشه پاک می‌شود., do)
+
+    def tx_row(t, show_date=False)
+        inc = t[type] == inc
+        icon, color = (💰, GREEN) if inc else cinfo(t[cat])
+        sub = ([jdate(t[date])] if show_date else []) + ([t[note]] if t.get(note) else [])
+        return ft.Row([
+            avatar(icon, color),
+            ft.Column([B(درآمد if inc else t[cat], size=14),
+                       ft.Text( · .join(sub), size=12, opacity=0.65, visible=bool(sub))],
+                      spacing=0, expand=True),
+            B(fa(t[amount]), size=15, color=GREEN if inc else RED),
+            ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_size=18, opacity=0.5,
+                          on_click=lambda e, i=t[id] ask_delete(i)),
+        ], vertical_alignment=ft.CrossAxisAlignment.CENTER, spacing=10)
+
+    def tx_list(items, show_date=False, msg=چیزی ثبت نشده)
+        return [tx_row(t, show_date) for t in items] or [empty(msg)]
+
+    def breakdown(items, month_mode=False)
+        نمودار دایره‌ای و فهرست رنگی هزینه‌ی هر دسته
+        sums = {}
+        for t in items
+            if t[type] == exp
+                sums[t[cat]] = sums.get(t[cat], 0) + t[amount]
+        if not sums
+            return [empty(هزینه‌ای ثبت نشده)]
+        total = sum(sums.values())
+        order = sorted(sums.items(), key=lambda x -x[1])
+        budgets = {c[name] c.get(budget, 0) for c in st.data[cats]}
+        secs = [ft.PieChartSection(
+            v, title=(faint(round(v  total  100)) + ٪) if v  total = 0.07 else ,
+            color=cinfo(n)[1], radius=62,
+            title_style=ft.TextStyle(size=12, color=WHITE, font_family=FONT_BOLD))
+            for n, v in order]
+        out = [ft.Container(ft.PieChart(sections=secs, sections_space=2, center_space_radius=44),
+                            height=220, alignment=ft.alignment.center)]
+        for n, v in order
+            icon, color = cinfo(n)
+            b = budgets.get(n, 0) if month_mode else 0
+            if b  0
+                frac, bar, right = min(v  b, 1), (RED if v  b else color), f{fa(v)} از {fa(b)}
+            else
+                frac, bar, right = v  total, color, f{fa(v)}  ({faint(round(v  total  100))}٪)
+            row = ft.Row([
+                avatar(icon, color, 36),
+                ft.Column([
+                    ft.Row([ft.Text(n, expand=True), B(right, size=13, color=RED if (b  0 and v  b) else None)]),
+                    ft.ProgressBar(value=frac, color=bar, bgcolor=soft(0.1), bar_height=7),
+                ], spacing=3, expand=True),
+            ], spacing=10)
+            if month_mode  # با لمس هر دسته، فقط ثبت‌های همان دسته نمایش داده می‌شود
+                row = ft.Container(row, on_click=lambda e, n=n (S.update(filter=n), render()))
+            out.append(row)
+        return out
+
+    def day_bars(items, month)
+        نمودار میله‌ای هزینه‌ی هر روز ماه
+        n = 31 if month = 6 else 30
+        sums = [0]  32
+        for t in items
+            if t[type] == exp
+                sums[jparts(t[date])[2]] += t[amount]
+        mx = max(sums) or 1
+        bars = [ft.Container(height=(8 + 92  sums[d]  mx) if sums[d] else 4, expand=True, border_radius=4,
+                             bgcolor=#E76F51 if sums[d] else soft(0.12),
+                             tooltip=f{faint(d)} {MONTHS[month - 1]} {fa(sums[d])})
+                for d in range(1, n + 1)]
+        return [ft.Row(bars, spacing=2, height=104, vertical_alignment=ft.CrossAxisAlignment.END),
+                ft.Row([ft.Text(۱, size=11), ft.Text(۱۰, size=11), ft.Text(۲۰, size=11),
+                        ft.Text(faint(n), size=11)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, opacity=0.6)]
+
+    # ---------- تب ۱ ثبت ----------
+    pv_num = B(, size=22, text_align=ft.TextAlign.CENTER)
+    pv_words = ft.Text(, size=12, opacity=0.75, text_align=ft.TextAlign.CENTER)
+    preview = ft.Container(
+        ft.Column([pv_num, pv_words], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+        padding=10, border_radius=16, alignment=ft.alignment.center,
+        bgcolor=ft.Colors.with_opacity(0.12, #2A9D8F))
+
+    def final_amount()
+        return to_num(amount.value) or 0
+
+    def update_preview()
+        v = final_amount()
+        if v  0
+            pv_num.value = f{fa(v)} تومان
+            pv_words.value = words(v) +  تومان
+        else
+            pv_num.value = ۰ تومان
+            pv_words.value = مبلغ را بنویس
+
+    def on_amount(e)
+        amount.value = fmt_commas(amount.value)
+        update_preview()
+        page.update()
+
+    amount = ft.TextField(label=مبلغ, hint_text=0, keyboard_type=ft.KeyboardType.NUMBER, text_size=26,
+                          text_align=ft.TextAlign.CENTER, border_radius=16, filled=True, on_change=on_amount)
+    note = ft.TextField(label=توضیح (اختیاری), border_radius=16)
+    date_btn = ft.OutlinedButton(on_click=lambda e pick_date(date), icon=ft.Icons.EVENT)
+    tiles = ft.Row(wrap=True, spacing=8, run_spacing=8)
+    recent = ft.Column(spacing=6)
+    rem_box = ft.Column(spacing=8)
+    hero_box = ft.Container()
+    save_btn = ft.FilledButton(ثبت, icon=ft.Icons.CHECK_ROUNDED, height=52,
+                               style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=16)))
+
+    def set_type(e)
+        S[type] = list(e.control.selected)[0]
+        render()
+
+    type_sel = ft.SegmentedButton(
+        selected={exp}, allow_multiple_selection=False, on_change=set_type,
+        segments=[ft.Segment(value=exp, label=ft.Text(هزینه)),
+                  ft.Segment(value=inc, label=ft.Text(حقوق  درآمد))])
+
+    def save_tx(e)
+        a = final_amount()
+        if a = 0
+            snack(مبلغ را درست وارد کن)
+            return
+        if S[type] == exp and not S[cat]
+            snack(یک دسته‌بندی انتخاب کن)
+            return
+        st.data[tx].append({
+            id nid(), type S[type], amount a,
+            cat S[cat] if S[type] == exp else حقوق,
+            date S[date].isoformat(), note (note.value or ).strip()})
+        st.save()
+        amount.value = note.value = 
+        S[cat] = None
+        snack(ثبت شد ✓)
+        render()
+
+    save_btn.on_click = save_tx
+
+    entry_view = ft.Column([
+        rem_box,
+        hero_box,
+        ft.Container(ft.Column([type_sel, amount, preview, tiles, ft.Row([date_btn]), note, save_btn],
+                               spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                     padding=14, border_radius=20, bgcolor=soft()),
+        section(آخرین ثبت‌ها, [recent]),
+    ], spacing=16)
+
+    def tile(c)
+        icon, color = cinfo(c[name])
+        sel = S[cat] == c[name]
+        return ft.Container(
+            ft.Column([ft.Text(icon, size=24),
+                       ft.Text(c[name], size=11, text_align=ft.TextAlign.CENTER, max_lines=2)],
+                      horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=2),
+            width=92, padding=8, border_radius=16,
+            bgcolor=ft.Colors.with_opacity(0.28 if sel else 0.1, color),
+            border=ft.border.all(2, color if sel else ft.Colors.TRANSPARENT),
+            on_click=lambda e, n=c[name] (S.update(cat=n), render()))
+
+    def refresh_entry()
+        rem_box.controls = reminder_cards()
+        month_items = [t for t in st.data[tx] if jmonth(t[date]) == jmonth(today)]
+        hero_box.content = hero(fمانده‌ی {MONTHS[jmonth(today)[1] - 1]}, month_items)
+        tiles.controls = [tile(c) for c in st.data[cats]]
+        tiles.visible = S[type] == exp
+        update_preview()
+        type_sel.selected = {S[type]}
+        date_btn.text = jdate(S[date])
+        save_btn.style = ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=16),
+                                        bgcolor=RED if S[type] == exp else GREEN, color=WHITE)
+        last = sorted(st.data[tx], key=lambda t -t[id])[8]
+        recent.controls = tx_list(last, True, هنوز چیزی ثبت نکرده‌ای)
+
+    def reminder_cards()
+        return [ft.Container(
+            ft.Row([avatar(⏰, #F59E0B, 40), ft.Text(txt, size=13, expand=True)],
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=12, border_radius=18, bgcolor=ft.Colors.with_opacity(0.16, #F59E0B),
+            border=ft.border.all(1, ft.Colors.with_opacity(0.5, #F59E0B)))
+            for _, txt in reminder_items()]
+
+    # ---------- تب ۲ روزانه ----------
+    def day_view()
+        d = S[dday]
+        items = [t for t in st.data[tx] if t[date] == d.isoformat()]
+
+        def move(n)
+            S[dday] = d + dt.timedelta(days=n)
+            render()
+
+        return [
+            ft.Row([ft.OutlinedButton(روز قبل, on_click=lambda e move(-1)),
+                    ft.TextButton(jdate(d), icon=ft.Icons.EVENT, on_click=lambda e pick_date(dday)),
+                    ft.OutlinedButton(روز بعد, on_click=lambda e move(1))],
+                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            hero(مانده‌ی این روز, items),
+            section(هزینه به تفکیک دسته, breakdown(items)),
+            section(ثبت‌های این روز, tx_list(items, False, برای این روز چیزی ثبت نشده)),
+        ]
+
+    # ---------- تب ۳ ماهانه ----------
+    def month_view()
+        y, m = S[month]
+        items = [t for t in st.data[tx] if jmonth(t[date]) == (y, m)]
+        items.sort(key=lambda t (t[date], t[id]), reverse=True)
+
+        def step(n)
+            mm = m + n
+            S[month] = (y + (1 if mm  12 else -1 if mm  1 else 0), 1 if mm  12 else 12 if mm  1 else mm)
+            S[filter] = ALL
+            render()
+
+        names = [c[name] for c in st.data[cats]]
+        for t in items
+            if t[type] == exp and t[cat] not in names
+                names.append(t[cat])
+        flt = S[filter] if S[filter] in names else ALL
+        filt = ft.Dropdown(
+            label=نمایش ثبت‌های یک دسته, value=flt, border_radius=16,
+            options=[ft.dropdown.Option(ALL)] + [ft.dropdown.Option(key=n, text=f{cinfo(n)[0]}  {n}) for n in names],
+            on_change=lambda e (S.update(filter=e.control.value), render()))
+        shown = items if flt == ALL else [t for t in items if t[type] == exp and t[cat] == flt]
+        kid_sum = sum(t[amount] for t in items if t[type] == exp and t[cat] == KID)
+        kid_card = ft.Container(
+            ft.Row([avatar(👶, KID_COLOR, 46),
+                    ft.Column([B(هزینه‌های بچه, size=15),
+                               ft.Text(لمس کن تا ثبت‌هایش را ببینی, size=12, opacity=0.65)],
+                              spacing=0, expand=True),
+                    B(fa(kid_sum), size=17, color=RED)], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=14, border_radius=20, bgcolor=ft.Colors.with_opacity(0.14, KID_COLOR),
+            on_click=lambda e (S.update(filter=KID), render()))
+        extra = []
+        if flt != ALL
+            icon, color = cinfo(flt)
+            extra = [ft.Container(ft.Row([avatar(icon, color), B(flt, expand=True),
+                                          B(fa(sum(t[amount] for t in shown)), size=17, color=RED)]),
+                                  padding=12, border_radius=18, bgcolor=ft.Colors.with_opacity(0.14, color))]
+
+        return [
+            ft.Row([ft.OutlinedButton(ماه قبل, on_click=lambda e step(-1)),
+                    B(f{MONTHS[m - 1]} {faint(y)}, size=19),
+                    ft.OutlinedButton(ماه بعد, on_click=lambda e step(1))],
+                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            hero(fمانده‌ی {MONTHS[m - 1]}, items),
+            kid_card,
+            section(سهم هر دسته (لمس کن تا فقط همان دسته را ببینی), breakdown(items, True)),
+            section(هزینه‌ی هر روز, day_bars(items, m)),
+            filt, extra,
+            section(ثبت‌های ماه if flt == ALL else fثبت‌های دسته‌ی {flt},
+                    tx_list(shown, True, این ماه چیزی ثبت نشده)),
+        ]
+
+    # ---------- تب ۴ اقساط ----------
+    i_title = ft.TextField(label=عنوان قسط (مثلاً وام ماشین), border_radius=16)
+    i_amount = ft.TextField(
+        label=مبلغ هر قسط (تومان), keyboard_type=ft.KeyboardType.NUMBER, border_radius=16,
+        on_change=lambda e (setattr(e.control, value, fmt_commas(e.control.value)), page.update()))
+    i_count = ft.TextField(label=تعداد اقساط, keyboard_type=ft.KeyboardType.NUMBER, border_radius=16)
+    i_date = ft.OutlinedButton(on_click=lambda e pick_date(istart), icon=ft.Icons.EVENT)
+
+    def add_inst(e)
+        amt, cnt = to_num(i_amount.value), to_num(i_count.value)
+        if not amt or amt = 0
+            snack(مبلغ هر قسط را بنویس)
+            return
+        if not cnt or cnt  1 or cnt  600 or cnt != int(cnt)
+            snack(تعداد اقساط را درست بنویس)
+            return
+        st.data[inst].append({id nid(), title (i_title.value or ).strip() or قسط, amount amt,
+                                count int(cnt), start S[istart].isoformat(), posted []})
+        st.save()
+        i_title.value = i_amount.value = i_count.value = 
+        snack(قسط اضافه شد ✓)
+        render()
+
+    def del_inst(p)
+        def do()
+            st.data[inst] = [x for x in st.data[inst] if x[id] != p[id]]
+        confirm(fحذف «{p['title']}»؟, برنامه‌ی اقساط پاک می‌شود، ولی هزینه‌هایی که تا حالا ثبت شده‌اند می‌مانند., do)
+
+    def plan_card(p)
+        td, dues, n = dt.date.today(), due_dates(p), int(p[count])
+        posted = p.get(posted, [])
+        rem = n - len(posted)
+        nxt = next((d for k, d in enumerate(dues) if k not in posted), None)
+        if nxt is None
+            nxt_txt = همه‌ی اقساط پرداخت شد ✓
+        else
+            delta = (nxt - td).days
+            nxt_txt = fقسط بعدی {jdate(nxt)} ({'امروز' if delta == 0 else 'فردا' if delta == 1 else faint(delta) + ' روز دیگر'})
+        return ft.Container(ft.Column([
+            ft.Row([avatar(🏦, #0EA5E9), B(p[title], size=15, expand=True),
+                    ft.IconButton(ft.Icons.DELETE_OUTLINE, on_click=lambda e, p=p del_inst(p))],
+                   vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            ft.Row([ft.Text(هر قسط, opacity=0.7), B(f{fa(p['amount'])} تومان, size=15, color=RED)],
+                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.ProgressBar(value=len(posted)  n, color=#0EA5E9, bgcolor=soft(0.1), bar_height=8),
+            ft.Text(f{faint(len(posted))} قسط از {faint(n)} پرداخت شده · {faint(rem)} قسط مانده, size=13),
+            ft.Text(nxt_txt, size=13, weight=ft.FontWeight.W_600),
+            ft.Text(fآخرین قسط {jdate(dues[-1])}, size=12, opacity=0.7),
+            ft.Text(fمانده‌ی کل {fa(rem  p['amount'])} تومان, size=12, opacity=0.7),
+        ], spacing=6), padding=14, border_radius=20, bgcolor=soft())
+
+    def inst_view()
+        plans = st.data[inst]
+        total = sum((int(p[count]) - len(p.get(posted, [])))  p[amount] for p in plans)
+        nexts = [d for p in plans for k, d in enumerate(due_dates(p)) if k not in p.get(posted, [])]
+        i_date.text = تاریخ اولین قسط  + jdate(S[istart])
+        top = ft.Container(
+            ft.Column([ft.Text(مجموع اقساط باقی‌مانده, size=13, color=ft.Colors.with_opacity(0.8, WHITE)),
+                       B(f{fa(total)} تومان, size=28, color=WHITE),
+                       ft.Text(fنزدیک‌ترین سررسید {jdate(min(nexts))} if nexts else قسط فعالی نداری,
+                               size=13, color=ft.Colors.with_opacity(0.85, WHITE))], spacing=4),
+            padding=20, border_radius=26,
+            gradient=ft.LinearGradient(begin=ft.alignment.top_left, end=ft.alignment.bottom_right,
+                                       colors=[#7C3AED, #1E3A8A]))
+        return [
+            reminder_cards(), top,
+            section(قسط جدید, [
+                i_title, i_amount, i_count, ft.Row([i_date]),
+                ft.Text(قسط‌ها هر ماه شمسی در همان روز اولین قسط ثبت می‌شوند و از حساب کم می‌شوند.,
+                        size=12, opacity=0.65),
+                ft.FilledButton(افزودن قسط, icon=ft.Icons.ADD, height=48, on_click=add_inst,
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=16)))]),
+            section(قسط‌های من, [plan_card(p) for p in plans] or [empty(هنوز قسطی اضافه نکرده‌ای)]),
+        ]
+
+    # ---------- تب ۵ دسته‌ها ----------
+    new_name = ft.TextField(label=نام دسته‌ی جدید, border_radius=16)
+    new_budget = ft.TextField(label=بودجه‌ی ماهانه (اختیاری), keyboard_type=ft.KeyboardType.NUMBER,
+                              border_radius=16)
+
+    def add_cat(e)
+        n = (new_name.value or ).strip()
+        if not n
+            snack(نام دسته را بنویس)
+            return
+        if any(c[name] == n for c in st.data[cats])
+            snack(این دسته از قبل هست)
+            return
+        st.data[cats].append({name n, budget to_num(new_budget.value) or 0, icon S[newicon],
+                                color PALETTE[len(st.data[cats]) % len(PALETTE)]})
+        st.save()
+        new_name.value = new_budget.value = 
+        render()
+
+    def edit_budget(c)
+        f = ft.TextField(label=بودجه‌ی ماهانه (صفر یعنی بدون بودجه),
+                         value=str(int(c.get(budget, 0))), keyboard_type=ft.KeyboardType.NUMBER)
+
+        def ok(e)
+            c[budget] = to_num(f.value) or 0
+            st.save()
+            page.close(dlg)
+            render()
+        dlg = ft.AlertDialog(title=ft.Text(c[name]), content=f,
+                             actions=[ft.TextButton(ذخیره, on_click=ok),
+                                      ft.TextButton(بستن, on_click=lambda e page.close(dlg))])
+        page.open(dlg)
+
+    def del_cat(c)
+        def do()
+            st.data[cats] = [x for x in st.data[cats] if x[name] != c[name]]
+        confirm(fحذف دسته‌ی «{c['name']}»؟, ثبت‌های قبلی این دسته پاک نمی‌شوند., do)
+
+    def icon_pick(ic)
+        sel = S[newicon] == ic
+        return ft.Container(ft.Text(ic, size=22), width=46, height=46, alignment=ft.alignment.center,
+                            border_radius=14, bgcolor=ft.Colors.with_opacity(0.25 if sel else 0.08, #2A9D8F),
+                            border=ft.border.all(2, #2A9D8F if sel else ft.Colors.TRANSPARENT),
+                            on_click=lambda e, i=ic (S.update(newicon=i), render()))
+
+    def cats_view()
+        rows = []
+        for c in st.data[cats]
+            icon, color = cinfo(c[name])
+            b = c.get(budget, 0)
+            rows.append(ft.Row([
+                avatar(icon, color),
+                ft.Column([B(c[name], size=14),
+                           ft.Text(fبودجه {fa(b)} if b else بدون بودجه, size=12, opacity=0.65)],
+                          spacing=0, expand=True),
+                ft.IconButton(ft.Icons.EDIT_OUTLINED, on_click=lambda e, c=c edit_budget(c)),
+                ft.IconButton(ft.Icons.DELETE_OUTLINE, visible=c[name] not in (KID, INST_CAT), on_click=lambda e, c=c del_cat(c)),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER))
+        return [
+            section(دسته‌ی جدید, [
+                ft.Text(آیکون, size=13, opacity=0.7),
+                ft.Row([icon_pick(i) for i in ICON_CHOICES], wrap=True, spacing=6, run_spacing=6),
+                new_name, new_budget,
+                ft.FilledButton(افزودن دسته, icon=ft.Icons.ADD, height=48, on_click=add_cat,
+                                style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=16)))]),
+            section(دسته‌های من, rows),
+        ]
+
+    # ---------- نمایش ----------
+    body = ft.Column(scroll=ft.ScrollMode.AUTO, expand=True, spacing=16)
+
+    def render()
+        post_due()
+        t = nav.selected_index
+        if t == 0
+            refresh_entry()
+            body.controls = [entry_view]
+        else
+            body.controls = [day_view, month_view, inst_view, cats_view][t - 1]()
+        page.update()
+
+    nav = ft.NavigationBar(
+        selected_index=0, on_change=lambda e render(),
+        destinations=[ft.NavigationBarDestination(icon=ft.Icons.ADD_CIRCLE_OUTLINE, selected_icon=ft.Icons.ADD_CIRCLE, label=ثبت),
+                      ft.NavigationBarDestination(icon=ft.Icons.TODAY_OUTLINED, selected_icon=ft.Icons.TODAY, label=روزانه),
+                      ft.NavigationBarDestination(icon=ft.Icons.PIE_CHART_OUTLINE, selected_icon=ft.Icons.PIE_CHART, label=ماهانه),
+                      ft.NavigationBarDestination(icon=ft.Icons.ACCOUNT_BALANCE_OUTLINED, selected_icon=ft.Icons.ACCOUNT_BALANCE, label=اقساط),
+                      ft.NavigationBarDestination(icon=ft.Icons.CATEGORY_OUTLINED, selected_icon=ft.Icons.CATEGORY, label=دسته‌ها)])
+    page.navigation_bar = nav
+    page.add(ft.SafeArea(ft.Container(body, padding=ft.padding.symmetric(horizontal=14, vertical=10), expand=True),
+                         expand=True))
+    render()
+    rems = reminder_items()
+    if rems  # هنگام باز شدن اپ، یادآوری اقساط امروز و فردا
+        dlg = ft.AlertDialog(
+            title=ft.Text(⏰ یادآوری اقساط), content=ft.Column([ft.Text(t) for _, t in rems], tight=True),
+            actions=[ft.TextButton(باشه, on_click=lambda e page.close(dlg))])
+        page.open(dlg)
+
+
+ft.app(target=main, assets_dir=assets)
+
